@@ -1,6 +1,8 @@
 import * as duckdb from "@duckdb/duckdb-wasm";
 import { bundle } from "../dbBundles";
 
+export const DATABASE_FILE = "vite-react-three.duckdb";
+
 export type FeatureStore = "spatial" | "json";
 
 export interface DuckDBCapabilities {
@@ -39,21 +41,23 @@ const readActiveStore = async (connection: duckdb.AsyncDuckDBConnection): Promis
 
 export const bootstrapDuckDB = async (
   db: BootstrapDatabase,
-  selectedBundle: typeof bundle = bundle
+  selectedBundle: typeof bundle = bundle,
+  persistent = true
 ): Promise<DuckDBContext> => {
   let connection: duckdb.AsyncDuckDBConnection | undefined;
   let opfs = false;
   try {
     await db.instantiate(selectedBundle.mainModule, selectedBundle.pthreadWorker);
-    try {
-      await db.open({
-        path: "opfs://vite-react-three.duckdb",
-        accessMode: duckdb.DuckDBAccessMode.READ_WRITE,
-      });
-      opfs = true;
-    } catch (error) {
-      console.warn("OPFS not available, using in-memory database:", error);
-    }
+    if (persistent)
+      try {
+        await db.open({
+          path: `opfs://${DATABASE_FILE}`,
+          accessMode: duckdb.DuckDBAccessMode.READ_WRITE,
+        });
+        opfs = true;
+      } catch (error) {
+        console.warn("OPFS not available, using in-memory database:", error);
+      }
 
     connection = await db.connect();
     let spatial = false;
@@ -93,8 +97,11 @@ export const bootstrapDuckDB = async (
   }
 };
 
-export const createDuckDB = async (): Promise<DuckDBContext> => {
+export const createDuckDB = async (persistent = true): Promise<DuckDBContext> => {
   const worker = new Worker(bundle.mainWorker!, { type: "module" });
   const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
-  return bootstrapDuckDB(db);
+  return bootstrapDuckDB(db, bundle, persistent);
 };
+
+export const isWriteModeError = (error: unknown) =>
+  /file is not opene?d in write mode/i.test(error instanceof Error ? error.message : String(error));

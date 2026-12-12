@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { createDuckDB, type DuckDBContext, type FeatureStore } from "../db/createDuckDB";
+import { openRepository, resetDatabase } from "../db/storageRecovery";
+import { type DuckDBContext, type FeatureStore } from "../db/createDuckDB";
 import { GeometryRepository, PersistenceCheckpointError, type RepositoryActionStatus } from "../db/geometryRepository";
 import {
   DEFAULT_LAYER_ID,
@@ -54,6 +55,7 @@ export type QueryPromotionResult =
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function useGeometryFeatures(strokeColor: string, strokeWidth: number, simplifyOn: boolean) {
+  const closeStorage = useRef<() => Promise<void>>(async () => {});
   const repositoryRef = useRef<GeometryRepository | null>(null);
   const generationRef = useRef(0);
   const queueRef = useRef(createPromiseQueue());
@@ -102,15 +104,12 @@ export function useGeometryFeatures(strokeColor: string, strokeWidth: number, si
       return cleanupPromise;
     };
 
+    closeStorage.current = cleanupContext;
     setLoading(true);
     void enqueue(async () => {
       try {
-        const context = await createDuckDB();
+        const { context, repository, migrationWarning } = await openRepository();
         ownedContext = context;
-        if (!isCurrent()) return;
-
-        const repository = new GeometryRepository(context.connection, context.capabilities);
-        const { migrationWarning } = await repository.initialize();
         if (!isCurrent()) return;
 
         repositoryRef.current = repository;
@@ -364,6 +363,26 @@ export function useGeometryFeatures(strokeColor: string, strokeWidth: number, si
   const canExport = !loading && repositoryRef.current !== null;
 
   return {
+    resetStorage: async () => {
+      if (
+        loading ||
+        !window.confirm(
+          "このアプリの保存済み図形とレイヤー、一時データをすべて削除して再読み込みします。元に戻せません。続行しますか？"
+        )
+      )
+        return;
+      setLoading(true);
+      await queueRef.current(async () => {
+        repositoryRef.current = null;
+        await closeStorage.current();
+        try {
+          await resetDatabase();
+        } catch (error) {
+          window.alert("DBの初期化に失敗しました。他のタブを閉じて再試行してください。\n" + errorMessage(error));
+        }
+        window.location.reload();
+      });
+    },
     features,
     layers,
     activeLayerId,

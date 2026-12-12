@@ -11,7 +11,7 @@ import {
   type Layer,
   type Point2D,
 } from "../domain/geometryFeature";
-import type { DuckDBCapabilities } from "./createDuckDB";
+import { isWriteModeError, type DuckDBCapabilities } from "./createDuckDB";
 
 type Row = Record<string, unknown>;
 type InsertConflictPolicy = "error" | "ignore" | "replace";
@@ -238,7 +238,8 @@ export class GeometryRepository {
               const feature = mapLegacyJsonRow(value);
               if (!isValidTimestamp(value.created_at)) replacedCreatedAtValues += 1;
               await this.insertFeature(feature, "ignore", true);
-            } catch {
+            } catch (error) {
+              if (isWriteModeError(error)) throw error;
               skippedRows += 1;
             }
           }
@@ -266,7 +267,8 @@ export class GeometryRepository {
               };
               if (!isValidTimestamp(value.created_at)) replacedCreatedAtValues += 1;
               await this.insertFeature(feature, "replace", true);
-            } catch {
+            } catch (error) {
+              if (isWriteModeError(error)) throw error;
               skippedRows += 1;
             }
           }
@@ -299,6 +301,7 @@ export class GeometryRepository {
       }
       return diagnostics.length ? { migrationWarning: diagnostics.join(" ") } : {};
     } catch (error) {
+      if (isWriteModeError(error)) throw error;
       if (committed) {
         return {
           migrationWarning: error instanceof Error ? error.message : String(error),
