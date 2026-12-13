@@ -146,12 +146,30 @@ function SelectionStatus({ selection }: { selection: SelectionIdentity[] }) {
   );
 }
 
-function StatusFooter({ storageStatus, selection }: { storageStatus: StorageStatus; selection: SelectionIdentity[] }) {
+function StatusFooter({
+  storageStatus,
+  selection,
+  loading,
+  resetStorage,
+}: {
+  loading: boolean;
+  resetStorage: () => Promise<void>;
+  storageStatus: StorageStatus;
+  selection: SelectionIdentity[];
+}) {
   const storageLabel = storageStatus.opfs ? "OPFS" : "メモリ";
   const engineLabel = storageStatus.store === "spatial" ? "Spatial" : "JSON fallback";
   const persistenceLabel = storageStatus.opfs ? "永続ストレージ" : "一時ストレージ";
   return (
     <footer data-testid="status-footer" style={{ padding: 8, fontSize: 12, color: "#666", textAlign: "right" }}>
+      <button disabled={loading} onClick={resetStorage}>
+        DBを初期化
+      </button>{" "}
+      {!loading && !storageStatus.opfs && !storageStatus.error && (
+        <strong role="status" style={{ color: "#b45309" }}>
+          一時保存中。再読み込みで消えます。必要な図形はエクスポートしてください。{" "}
+        </strong>
+      )}
       <SelectionStatus selection={selection} />
       <span data-testid="storage-status" style={{ color: storageStatus.opfs ? "#16a34a" : "#b45309", marginRight: 8 }}>
         {persistenceLabel}: {storageLabel} / {engineLabel}
@@ -181,6 +199,7 @@ export default function App() {
     layers,
     operationNotice,
     promoteQueryResult,
+    resetStorage,
     renameLayer,
     reorderLayers,
     setActiveLayer,
@@ -285,7 +304,7 @@ export default function App() {
         />
       </div>
 
-      <StatusFooter storageStatus={storageStatus} selection={selection} />
+      <StatusFooter loading={loading} resetStorage={resetStorage} storageStatus={storageStatus} selection={selection} />
     </div>
   );
 }
